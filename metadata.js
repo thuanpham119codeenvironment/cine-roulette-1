@@ -1,0 +1,9 @@
+const Metadata=(()=>{
+const prefix='cine-meta-v3:';const ttl=7*86400000;
+function read(k){try{let x=JSON.parse(localStorage.getItem(prefix+k));return x&&Date.now()-x.time<ttl?x.data:null}catch{return null}}
+function write(k,data){try{localStorage.setItem(prefix+k,JSON.stringify({time:Date.now(),data}))}catch{}}
+function clear(){Object.keys(localStorage).filter(k=>k.startsWith(prefix)).forEach(k=>localStorage.removeItem(k))}
+const image=(p,size)=>typeof p==='string'&&/^\/[a-zA-Z0-9_.-]+$/.test(p)?'https://image.tmdb.org/t/p/'+size+p:'';
+async function load(f,token,lang){let k=DB.key(f)+'|'+lang;let cached=read(k);if(cached)return cached;if(!token)throw Error('Add a TMDB token in Settings to load film details.');const get=async path=>{let res=await fetch('https://api.themoviedb.org/3/'+path,{headers:{Authorization:'Bearer '+token}});if(!res.ok)throw Error('TMDB HTTP '+res.status);return res.json()};let search=await get('search/movie?query='+encodeURIComponent(f.title)+'&year='+f.year);const norm=s=>s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');for(let m of (search.results||[]).slice(0,5)){let d=await get('movie/'+m.id+'?append_to_response=credits&language='+lang);if(!(d.credits?.crew||[]).some(c=>c.job==='Director'&&norm(f.director).includes(norm(c.name))))continue;if(!d.overview&&lang!=='en-US'){let en=await get('movie/'+m.id+'?language=en-US');d.overview=en.overview}write(k,d);return d}throw Error('Film details unavailable: no matching director and title found.')}
+async function imdb(id,key){if(!key||!/^tt\d+$/.test(id||''))return null;let k='imdb:'+id;let c=read(k);if(c)return c;try{let r=await fetch('https://www.omdbapi.com/?i='+id+'&apikey='+encodeURIComponent(key));let d=await r.json();if(d.Response==='True'&&/^\d+(\.\d+)?$/.test(d.imdbRating)){write(k,d.imdbRating);return d.imdbRating}}catch{}return null}
+return {load,imdb,image,clear};})();
